@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import argparse
-import importlib
 import json
 from dataclasses import replace
 import sys
@@ -20,6 +19,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
+from configs.gattai_hyperscan_study import DESIGN, MARKER_CFG, MONTAGE_CFG, PATHS  # noqa: E402
 from hyperscan_eeg.config import FilterConfig, ICAConfig  # noqa: E402
 from hyperscan_eeg.logging_utils import setup_logging  # noqa: E402
 from hyperscan_eeg.pipeline import run_subject_preprocessing  # noqa: E402
@@ -38,7 +38,6 @@ SAVE_MONTAGE_FIGURES = False  # Trueにした場合のみ3D・topomapの確認�
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Review all EEG channels, then preprocess EEG and ICA.")
-    parser.add_argument("--config-module", default="configs.gattai_hyperscan_study", help="Importable experiment configuration module")
     parser.add_argument("--bad-channels-file", type=Path, help="JSON mapping subXX_sessionXX to channel lists")
     parser.add_argument("--subjects", type=int, nargs="+", help="Process only these subjects")
     parser.add_argument("--sessions", type=int, nargs="+", help="Process only these sessions")
@@ -48,10 +47,6 @@ def main() -> None:
     review_group.add_argument("--skip-bad-channel-review", dest="review_bad_channels", action="store_false", help="Skip the interactive bad-channel review")
     parser.set_defaults(review_bad_channels=True)
     args = parser.parse_args()
-    config = importlib.import_module(args.config_module)
-    DESIGN, MARKER_CFG, MONTAGE_CFG, PATHS = (
-        config.DESIGN, config.MARKER_CFG, config.MONTAGE_CFG, config.PATHS
-    )
     paths = replace(PATHS, preprocessed_dir=args.output_dir) if args.output_dir else PATHS
     bad_channels = json.loads(args.bad_channels_file.read_text(encoding="utf-8")) if args.bad_channels_file else {}
     setup_logging(log_file=Path("logs/preprocessing.log"))

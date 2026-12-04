@@ -15,12 +15,11 @@
 | 操作送信 | `run_controller_sender.py` | コントローラ → LSL・CSVログ | PCごとのPlayer IDと実機対応を確認 |
 | 行動指標 | `analyze_xdf_game_metrics.py` | LabRecorder XDF → イベント・操作指標CSV | 対象ゲームのマーカー定義と入力名を前提とする |
 
-基本の前処理、脳間PLV、エポックQC、ネットワーク、ネットワークレポートは
-`--config-module configs.my_other_study` で設定を切り替えられます。
-例やXDF・QCの詳細はリポジトリの [README](../README.md) と `docs/` を参照してください。
+被験者・ペア・マーカーなどは `configs/gattai_hyperscan_study.py` で設定します。
+実行例やXDF・QCの詳細はリポジトリの [README](../README.md) と `docs/` を参照してください。
 
 偽ペア、個人内、時間窓、行動との関連や図表の各スクリプトも残しています。
 **これらには予備実験の被験者ID・セッション・状態名・旧形式の操作ログを固定したものが
-あり、汎用コマンドとしてそのまま他データに使えるわけではありません。** 採用する機能は
+あります。** 採用する機能は
 一覧とコードを確認して判断してください。ローカル監査や旧形式データ用の一部は
 `.gitignore` の対象で、公開版からは利用できません。

@@ -2,18 +2,12 @@
 
 対話的にパラメータを調整したい場合は `scripts/run_preprocessing.py` /
 `scripts/run_analysis.py` を直接編集して実行する方が容易。
-本モジュールは自動化・CI実行向けの薄いCLIラッパーを提供する。
-
-`hyperscan_eeg` 自体は実験固有の値を持たないため、CLIは実行対象の実験
-設定モジュール（`configs/` 配下、既定は `configs.gattai_hyperscan_study`）を
-動的にインポートして使う。別の実験で使う場合は `--config-module` で
-自分の設定モジュールを指定する。
+本モジュールは研究用CLIラッパーを提供し、合体ゲームの実験設定を使用する。
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib
 import logging
 import sys
 from pathlib import Path
@@ -27,10 +21,12 @@ logger = logging.getLogger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _load_config_module(dotted_path: str) -> ModuleType:
+def _load_study_config() -> ModuleType:
     if str(_REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(_REPO_ROOT))
-    return importlib.import_module(dotted_path)
+    from configs import gattai_hyperscan_study
+
+    return gattai_hyperscan_study
 
 
 def preprocess_main() -> None:
@@ -56,11 +52,10 @@ def preprocess_main() -> None:
         action="store_true",
         help="個人別montageの3D・topomap確認図を保存する",
     )
-    parser.add_argument("--config-module", type=str, default="configs.gattai_hyperscan_study")
     args = parser.parse_args()
 
     setup_logging()
-    cfg = _load_config_module(args.config_module)
+    cfg = _load_study_config()
     from .config import ICAConfig
 
     ica_cfg = ICAConfig(interactive=not args.non_interactive, use_iclabel=args.use_iclabel)
@@ -88,11 +83,10 @@ def analyze_main() -> None:
     parser.add_argument("--session", type=int)
     parser.add_argument("--method", type=str, default="plv")
     parser.add_argument("--segment", action="store_true", help="ゲーム状態ごとに区間分割して算出する")
-    parser.add_argument("--config-module", type=str, default="configs.gattai_hyperscan_study")
     args = parser.parse_args()
 
     setup_logging()
-    cfg = _load_config_module(args.config_module)
+    cfg = _load_study_config()
     segment_plan = cfg.DESIGN.condition_segments.get(args.condition) if args.segment else None
     state_event_plan = cfg.DESIGN.state_event_plans.get(args.condition) if args.segment else None
 

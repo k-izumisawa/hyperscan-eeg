@@ -3,10 +3,9 @@
 3名同時計測を含むEEGハイパースキャニング実験の前処理、ペア間PLV、
 ネットワーク解析とゲーム行動の解析ツールです。
 
-`src/hyperscan_eeg/` は特定の実験デザインに依存しない汎用ライブラリ、
-`configs/` が被験者・ペア・条件・マーカーコード等を定義します。基本解析は
-設定モジュールを切り替えられますが、探索用スクリプトや計測・ゲーム指標の一部は
-予備実験の構造に依存しており、別の実験へ転用する前に設定・実装の確認が必要です。
+`configs/gattai_hyperscan_study.py` に被験者・ペア・条件・マーカー等を定義します。
+予備実験の被験者IDやセッションを固定している探索用スクリプトもあるため、
+本実験で使う前に対象と設定を確認してください。
 
 > データ間の同期は自動保証されません。BDF由来の脳間解析は対応する区間の先頭が
 > 同期していると仮定し、機器間の遅延・ドリフトを補正しません。XDFの読み込みと
@@ -24,7 +23,7 @@ python -m pip install -e ".[acquisition]"
 ## ディレクトリ構成
 
 ```
-src/hyperscan_eeg/   汎用ライブラリ本体（実験固有の値を持たない）
+src/hyperscan_eeg/   前処理・解析の共通処理
   config.py            設定スキーマ（データクラス定義のみ）
   presets.py           ハードウェア／一般的なEEG研究慣習に基づく再利用可能な値
                         （EMOTIV Flex Saline 32ch電極配置、標準5周波数帯域 等）
@@ -35,9 +34,9 @@ src/hyperscan_eeg/   汎用ライブラリ本体（実験固有の値を持た�
   network.py           ペア別行列からhyperbrain構築・閾値処理・グラフ指標算出
   visualization.py     ヒートマップ・棒グラフ
   pipeline.py          上記を束ねる高水準オーケストレーション関数
-  cli.py               CLIエントリポイント（--config-module で実験設定を切替可能）
+  cli.py               個別被験者・ペア解析用のCLIエントリポイント
 
-configs/              実験固有の設定（ここが「各自で用意する」部分）
+configs/              実験設定
   gattai_hyperscan_study.py   本実験（合体ゲーム課題）の具体的な値
                                （被験者・ペア対応・条件・マーカーコード・
                                  ゲーム状態の区間分割定義 等）
@@ -158,38 +157,6 @@ python scripts/review_preprocessed.py
 独立して設定する。ICLabelを使用する場合は、その前提に合わせて平均参照を有効にする。
 個人別digitizerファイルがない場合は、電極名に基づいてMNEの`standard_1020`
 モンタージュを自動適用する。
-
-## 別の実験への転用
-
-1. `configs/gattai_hyperscan_study.py` を複製し、新しいファイル名で保存する
-   （例: `configs/my_other_study.py`）。
-2. `ExperimentDesign`（被験者・実施したペア・条件・ゲーム状態の区間分割）、
-   `StateEventPlan`または`MarkerConfig`（マーカーコード）、`MontageConfig`（電極配置）を
-   自分の実験の値に書き換える。
-   - `pairs` は総当たりを仮定せず、実際に実施したペアを列挙する
-     （総当たりの場合のみ `all_subject_pairs()` を利用してよい）。
-   - `condition_segments` は `SegmentPlan(labels=..., boundary_markers=...)` で
-     境界マーカーとラベルを対応付ける。状態数が増減しても、この定義を
-     差し替えるだけで対応できる。
-   - 状態遷移型の課題は `state_event_plans` に `StateEventPlan` を設定する。
-     `end_at_first_event_window=True` の場合、最初のevent markerから
-     `event_window_seconds` 後を状態解析の終端とする。
-3. 基本コマンドに `--config-module configs.my_other_study` を指定する。
-   このオプションは `run_preprocessing.py`、`run_analysis.py`、
-   `run_epoch_qc_analysis.py`、`run_network_analysis.py`、
-   `visualization/run_network_report.py` で利用できる。
-   その他のスクリプトは既定の実験設定や予備実験のIDを直接参照するものがあるため、
-   [スクリプト一覧](docs/SCRIPT_INVENTORY.md)と各ファイルを確認する。
-
-```bash
-python scripts/run_preprocessing.py --config-module configs.my_other_study
-python scripts/run_analysis.py --config-module configs.my_other_study
-python scripts/run_network_analysis.py --config-module configs.my_other_study
-python scripts/visualization/run_network_report.py --config-module configs.my_other_study
-```
-
-インポート可能な設定モジュールが必要。既定の `configs/` はリポジトリルートにあり、
-上記コマンドはリポジトリのチェックアウトから実行する想定。
 
 ## テスト
 

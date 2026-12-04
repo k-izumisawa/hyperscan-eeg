@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 from dataclasses import asdict
 from dataclasses import replace
 from datetime import datetime
@@ -24,18 +23,10 @@ from hyperscan_eeg.epoch_qc import EpochQCConfig, assess_triad_epochs  # noqa: E
 
 
 def main() -> None:
-    preliminary = argparse.ArgumentParser(add_help=False)
-    preliminary.add_argument("--config-module", default=None)
-    known, _ = preliminary.parse_known_args()
-    custom = importlib.import_module(known.config_module) if known.config_module else None
-    design = custom.DESIGN if custom else DESIGN
-    bands = custom.FREQ_BANDS if custom else FREQ_BANDS
-    base_paths = custom.PATHS if custom else PATHS
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config-module", default=None, help="Importable experiment configuration module")
     parser.add_argument("--subjects", type=int, nargs=3, required=True)
     parser.add_argument("--session", type=int, required=True)
-    parser.add_argument("--condition", default=design.conditions[0], choices=design.conditions)
+    parser.add_argument("--condition", default="speaking", choices=DESIGN.conditions)
     parser.add_argument("--apply", action="store_true", help="Interpolate/drop and calculate PLV; default: report only")
     parser.add_argument("--output-dir", type=Path, help="New directory, must not already exist")
     parser.add_argument("--preprocessed-dir", type=Path, help="Input directory for preprocessed FIF files")
@@ -46,7 +37,7 @@ def main() -> None:
     parser.add_argument("--max-bad-channels", type=int, default=2)
     parser.add_argument("--min-epochs", type=int, default=3)
     args = parser.parse_args()
-    paths = replace(base_paths, preprocessed_dir=args.preprocessed_dir) if args.preprocessed_dir else base_paths
+    paths = replace(PATHS, preprocessed_dir=args.preprocessed_dir) if args.preprocessed_dir else PATHS
     subjects = sorted(args.subjects)
     if len(set(subjects)) != 3:
         parser.error("--subjects requires three distinct subjects")
@@ -54,7 +45,7 @@ def main() -> None:
                            args.max_step_uv, args.max_bad_channels, args.min_epochs)
     output = args.output_dir or Path("data/qc_runs") / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     output.mkdir(parents=True, exist_ok=False)
-    plan = design.state_event_plans.get(args.condition)
+    plan = DESIGN.state_event_plans.get(args.condition)
     segments = []
     permanent_bads = {}
     for subject in subjects:
@@ -65,7 +56,7 @@ def main() -> None:
         else:
             print(f"[WARNING] No preprocessing QC metadata for {source}; prior interpolation history unknown")
             permanent_bads[subject] = []
-        segments.append(pipeline._load_segments(source, design.condition_segments.get(args.condition), plan))
+        segments.append(pipeline._load_segments(source, DESIGN.condition_segments.get(args.condition), plan))
     if any(set(s) != set(segments[0]) for s in segments[1:]):
         raise ValueError("Segment labels differ across participants; check markers and alignment")
     manifest = {"subjects": subjects, "session": args.session, "condition": args.condition,
@@ -79,7 +70,7 @@ def main() -> None:
         raws = [s[label] for s in segments]
         sfreq = raws[0].info["sfreq"]
         duration = (min(r.n_times for r in raws) - 1) / sfreq
-        for band in bands:
+        for band in FREQ_BANDS:
             freqs = band.freqs()
             cycles = np.clip(freqs / 2, connectivity._MIN_CYCLES, connectivity._MAX_CYCLES)
             summary = {"segment": label, "band": band.name, "duration_seconds": duration}

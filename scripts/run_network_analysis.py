@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import re
 import sys
 from pathlib import Path
@@ -21,20 +20,15 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
+from configs.gattai_hyperscan_study import DESIGN, FREQ_BANDS, PATHS  # noqa: E402
 from hyperscan_eeg.network import analyze_hyperbrain_network  # noqa: E402
 from hyperscan_eeg.network_reporting import segment_sort_key, subject_groups_from_pairs  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
-    preliminary = argparse.ArgumentParser(add_help=False)
-    preliminary.add_argument("--config-module", default="configs.gattai_hyperscan_study")
-    known, _ = preliminary.parse_known_args()
-    config = importlib.import_module(known.config_module)
-    DESIGN, FREQ_BANDS, PATHS = config.DESIGN, config.FREQ_BANDS, config.PATHS
     parser = argparse.ArgumentParser(
         description="ペア別connectivity CSVからhyperbrainネットワークを構築・評価します。"
     )
-    parser.add_argument("--config-module", default=known.config_module, help="Importable experiment configuration module")
     parser.add_argument(
         "--condition",
         nargs="+",
@@ -86,7 +80,6 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    DESIGN = importlib.import_module(args.config_module).DESIGN
     subject_groups = subject_groups_from_pairs(
         tuple(DESIGN.subjects), tuple(DESIGN.pairs)
     )
