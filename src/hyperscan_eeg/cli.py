@@ -38,11 +38,11 @@ def preprocess_main() -> None:
     parser.add_argument("--subject", type=int, required=True)
     parser.add_argument("--condition", type=str, required=True)
     parser.add_argument("--session", type=int)
-    parser.add_argument("--non-interactive", action="store_true", help="ICA成分の目視確認を省略する")
+    parser.add_argument("--non-interactive", action="store_true", help="不良チャンネルとICA成分の目視確認を省略する")
     parser.add_argument(
         "--use-iclabel",
         action="store_true",
-        help="MNE-ICALabelでICA成分を自動分類し、ノイズ成分を自動で除外対象にする",
+        help="MNE-ICALabelでICA成分を自動分類する（除外対象は手動選択）",
     )
     parser.add_argument(
         "--no-average-reference",
@@ -76,6 +76,7 @@ def preprocess_main() -> None:
         save_montage_figures=args.save_montage_figures,
         session=args.session,
         state_event_plan=cfg.DESIGN.state_event_plans.get(args.condition),
+        review_bad_channels=not args.non_interactive,
     )
 
 

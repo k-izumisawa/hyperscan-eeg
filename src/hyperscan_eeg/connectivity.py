@@ -129,6 +129,7 @@ def compute_band_connectivity(
     cwt_n_cycles: np.ndarray | float | None = None,
     core_seconds: float = _CORE_SECONDS,
     min_epochs: int = _MIN_EPOCHS,
+    prepared_epochs: mne.Epochs | None = None,
 ) -> pd.DataFrame:
     """指定した周波数帯域における、電極ペア全組み合わせの脳間同期指標を算出する。
 
@@ -157,10 +158,18 @@ def compute_band_connectivity(
         cwt_n_cycles = np.clip(freqs / 2.0, _MIN_CYCLES, _MAX_CYCLES)
 
     duration = combined_raw.times[-1]
-    epoch_length = _determine_epoch_length(
-        freqs, cwt_n_cycles, duration, core_seconds, min_epochs, method
-    )
-    epochs = make_pseudo_trial_epochs(combined_raw, epoch_length)
+    if prepared_epochs is None:
+        epoch_length = _determine_epoch_length(
+            freqs, cwt_n_cycles, duration, core_seconds, min_epochs, method
+        )
+        epochs = make_pseudo_trial_epochs(combined_raw, epoch_length)
+    else:
+        epochs = prepared_epochs
+        epoch_length = len(epochs.times) / sfreq
+    if epochs.ch_names != combined_raw.ch_names:
+        raise ValueError("Prepared epoch channel names differ from combined raw")
+    if prepared_epochs is not None and len(epochs) < min_epochs:
+        raise ValueError(f"Only {len(epochs)} epochs remain; at least {min_epochs} required")
     logger.info(
         "疑似エポック数: %d個（各%.1fs、区間長%.1fs）", len(epochs), epoch_length, duration
     )

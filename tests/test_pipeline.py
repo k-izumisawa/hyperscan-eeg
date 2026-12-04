@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from unittest.mock import Mock
+import json
 
+import mne
+import numpy as np
 import pytest
 
 from hyperscan_eeg import pipeline
-from hyperscan_eeg.config import ICAConfig, MontageConfig, PathConfig
+from hyperscan_eeg.config import ICAConfig, MontageConfig, PathConfig, MarkerConfig
 
 
 def test_missing_digitizer_file_uses_standard_montage(
@@ -91,3 +94,49 @@ def test_iclabel_requires_average_reference() -> None:
             apply_average_reference=False,
             ica_cfg=ICAConfig(use_iclabel=True),
         )
+
+
+def test_bad_channel_review_precedes_reference_and_ica_and_saves_metadata(tmp_path, monkeypatch) -> None:
+    names = ["Fp1", "Fp2", "C3", "C4", "P3", "P4", "O1", "O2"]
+    rng = np.random.default_rng(3)
+    data = rng.normal(0, 1e-6, (len(names), 500))
+    data[0] += 1e-3  # Bad channel must not contaminate the average reference.
+    raw = mne.io.RawArray(data, mne.create_info(names, 100, "eeg"), verbose=False)
+    original = raw.get_data().copy()
+    calls = []
+
+    def fake_plot(inst, **kwargs):
+        calls.append("review")
+        assert kwargs["n_channels"] == len(names)
+        assert kwargs["block"] is True
+        inst.info["bads"] = ["Fp1"]
+
+    def fake_fit(inst, cfg):
+        calls.append("ica")
+        assert inst.info["bads"] == ["Fp1"]
+        expected = original[1:] - original[1:].mean(axis=0)
+        np.testing.assert_allclose(inst.get_data()[1:], expected, atol=1e-15)
+        return Mock(exclude=[1])
+
+    monkeypatch.setattr(mne.io.BaseRaw, "plot", fake_plot)
+    monkeypatch.setattr(pipeline.io, "load_raw_eeg", lambda path: raw)
+    monkeypatch.setattr(pipeline.io, "get_marker_events", lambda *args, **kwargs: np.empty((0, 3), int))
+    monkeypatch.setattr(pipeline.preprocessing, "crop_to_task_window", lambda inst, *args: inst.copy())
+    monkeypatch.setattr(pipeline.preprocessing, "fit_ica", fake_fit)
+    monkeypatch.setattr(pipeline.preprocessing, "apply_ica", lambda inst, ica: inst.copy())
+    monkeypatch.setattr(pipeline.preprocessing, "apply_bandpass_notch", lambda inst, cfg: inst.copy())
+    monkeypatch.setattr(pipeline.visualization, "plot_ica_overlay", lambda *args, **kwargs: Mock())
+    monkeypatch.setattr(pipeline.plt, "close", lambda *args: None)
+    paths = PathConfig(raw_dir=tmp_path, digitizer_dir=tmp_path / "missing", preprocessed_dir=tmp_path)
+    result = pipeline.run_subject_preprocessing(
+        subject=7, condition="speaking", paths=paths, marker_cfg=MarkerConfig(start_marker=1, end_marker=3),
+        montage_cfg=MontageConfig(channel_labels=tuple(names)), session=1,
+        ica_cfg=ICAConfig(interactive=False, use_iclabel=False), review_bad_channels=True,
+    )
+    saved = mne.io.read_raw_fif(result, preload=True, verbose=False)
+    metadata = json.loads(result.with_name(result.name.replace("_raw.fif", "_qc.json")).read_text())
+    assert calls == ["review", "ica"]
+    assert saved.ch_names == names and saved.info["bads"] == []
+    assert metadata["permanent_bad_channels_interpolated"] == ["Fp1"]
+    assert metadata["bad_channel_review_performed"] is True
+    assert metadata["ica_excluded_components"] == [1]

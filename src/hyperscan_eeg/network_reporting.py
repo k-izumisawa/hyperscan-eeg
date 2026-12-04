@@ -266,7 +266,10 @@ def plot_network_metrics(
         "average_clustering",
         "characteristic_path_length",
     )
-    figure, axes = plt.subplots(2, 2, figsize=(12, 8))
+    if "weighted_modularity_greedy" in metrics.columns:
+        metric_columns += ("weighted_modularity_greedy",)
+    nrows = (len(metric_columns) + 1) // 2
+    figure, axes = plt.subplots(nrows, 2, figsize=(12, 4 * nrows), squeeze=False)
     x = np.arange(metrics["band"].nunique())
     bands = list(dict.fromkeys(metrics["band"]))
     segments = list(dict.fromkeys(metrics["segment"]))
@@ -282,6 +285,9 @@ def plot_network_metrics(
         axis.set_xticks(x)
         axis.set_xticklabels(bands)
         axis.grid(axis="y", alpha=0.25)
+
+    for axis in axes.flat[len(metric_columns):]:
+        axis.set_visible(False)
 
     axes[0, 0].legend()
     percentiles = metrics.get("percentile")

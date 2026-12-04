@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -101,11 +102,15 @@ def run_subject_preprocessing(
     apply_average_reference: bool = True,
     session: int | None = None,
     state_event_plan: StateEventPlan | None = None,
+    bad_channels: tuple[str, ...] = (),
+    review_bad_channels: bool = False,
 ) -> Path:
     """1被験者・1条件分の生EEGデータを前処理し、fifとして保存する。
 
-    切り出し -> モンタージュ適用 -> EEGチャンネル抽出 -> フィルタ -> ICA除去、
-    の順で処理する。ゲーム状態（zz）区間へのさらなる分割は解析時
+    タスク切り出し・EEG抽出・モンタージュ登録後、必要に応じて全EEG
+    チャンネルを表示し、手動で常時不良を指定する。不良チャンネルを
+    参照・ICAから除外し、ICAとフィルタ処理の後に補間する。
+    ゲーム状態（zz）区間へのさらなる分割は解析時
     （`run_pair_connectivity`）に行うため、ここではタスク全体を対象に
     ICAを1回だけフィットする（短い区間ごとに分割してからICAを行うと
     独立成分推定が不安定になりやすいため）。
@@ -158,6 +163,19 @@ def run_subject_preprocessing(
         save_montage_figures,
         session,
     )
+    missing_bads = sorted(set(bad_channels) - set(raw_eeg.ch_names))
+    if missing_bads:
+        raise ValueError(f"Unknown bad channels: {missing_bads}")
+    raw_eeg.info["bads"] = sorted(set(raw_eeg.info["bads"]) | set(bad_channels))
+    if review_bad_channels:
+        logger.info("Review all EEG channels: click traces to mark bad channels, then close the window")
+        raw_eeg.plot(
+            n_channels=len(raw_eeg.ch_names),
+            block=True,
+            title=f"Bad channel review: sub{subject:02d} / {session_label} / {condition}",
+        )
+    permanent_bads = list(raw_eeg.info["bads"])
+    logger.info("Permanent bad channels excluded from reference and ICA: %s", permanent_bads)
     _apply_analysis_reference(raw_eeg, apply_average_reference, ica_cfg)
 
     # 解析データへの平均参照は apply_average_reference で独立に制御する。
@@ -182,6 +200,9 @@ def run_subject_preprocessing(
     raw_clean = (
         ica_cleaned if bandpass_before_ica else preprocessing.apply_bandpass_notch(ica_cleaned, filter_cfg)
     )
+    if permanent_bads:
+        # Reconstruct only after reference and ICA, from the cleaned good channels.
+        raw_clean.interpolate_bads(reset_bads=True, verbose=False)
     session_suffix = f"_session{session:02d}" if session is not None else ""
     overlay_figure = visualization.plot_ica_overlay(
         ica,
@@ -199,6 +220,16 @@ def run_subject_preprocessing(
     save_path = paths.preprocessed_file(subject, condition, session)
     save_path.parent.mkdir(parents=True, exist_ok=True)
     raw_clean.save(save_path, overwrite=True)
+    metadata_path = save_path.with_name(save_path.name.replace("_raw.fif", "_qc.json"))
+    metadata_path.write_text(json.dumps({
+        "subject": subject, "condition": condition, "session": session,
+        "permanent_bad_channels_interpolated": permanent_bads,
+        "bad_channel_review_performed": review_bad_channels,
+        "ica_excluded_components": list(ica.exclude),
+        "ica_interactive": ica_cfg.interactive,
+        "ica_use_iclabel": ica_cfg.use_iclabel,
+        "average_reference": apply_average_reference,
+    }, indent=2), encoding="utf-8")
     logger.info("前処理済みデータを保存しました: %s", save_path)
     return save_path
 

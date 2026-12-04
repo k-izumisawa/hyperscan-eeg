@@ -18,13 +18,15 @@ dependencies = [
     "scipy>=1.10",
     "pandas>=2.0",
     "xarray>=2023.1",
-    "matplotlib>=3.7",
+    "matplotlib>=3.9",
     "networkx>=3.2",
+    "pyxdf>=1.17",
     "PyQt5>=5.15; platform_system=='Windows'",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4", "mypy>=1.7", "ruff>=0.4"]
+acquisition = ["pylsl>=1.17", "pygame>=2.5", "mss>=9.0"]
 
 [project.scripts]
 hyperscan-preprocess = "hyperscan_eeg.cli:preprocess_main"
@@ -40,3 +42,6 @@ target-version = "py311"
 [tool.mypy]
 python_version = "3.11"
 ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

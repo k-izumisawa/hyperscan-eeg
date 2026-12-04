@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import re
 import sys
 from pathlib import Path
@@ -20,15 +21,20 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
-from configs.gattai_hyperscan_study import DESIGN, FREQ_BANDS, PATHS  # noqa: E402
 from hyperscan_eeg.network import analyze_hyperbrain_network  # noqa: E402
 from hyperscan_eeg.network_reporting import segment_sort_key, subject_groups_from_pairs  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
+    preliminary = argparse.ArgumentParser(add_help=False)
+    preliminary.add_argument("--config-module", default="configs.gattai_hyperscan_study")
+    known, _ = preliminary.parse_known_args()
+    config = importlib.import_module(known.config_module)
+    DESIGN, FREQ_BANDS, PATHS = config.DESIGN, config.FREQ_BANDS, config.PATHS
     parser = argparse.ArgumentParser(
         description="ペア別connectivity CSVからhyperbrainネットワークを構築・評価します。"
     )
+    parser.add_argument("--config-module", default=known.config_module, help="Importable experiment configuration module")
     parser.add_argument(
         "--condition",
         nargs="+",
@@ -56,6 +62,8 @@ def parse_args() -> argparse.Namespace:
         help="周波数帯域名。省略時は設定ファイルの全帯域",
     )
     parser.add_argument("--method", default="plv", help="connectivity指標名（既定: plv）")
+    parser.add_argument("--results-dir", type=Path, default=PATHS.results_dir, help="Input PLV result root")
+    parser.add_argument("--output-dir", type=Path, default=Path("data/network_results"), help="Network output root")
     parser.add_argument(
         "--percentile",
         type=float,
@@ -78,6 +86,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    DESIGN = importlib.import_module(args.config_module).DESIGN
     subject_groups = subject_groups_from_pairs(
         tuple(DESIGN.subjects), tuple(DESIGN.pairs)
     )
@@ -85,7 +94,7 @@ def main() -> None:
     completed = 0
     skipped = 0
     for condition in args.condition:
-        condition_dir = PATHS.results_dir / condition
+        condition_dir = args.results_dir / condition
         if args.session is not None:
             session_roots: list[tuple[int | None, Path]] = [
                 (session, condition_dir / f"session{session:02d}")
@@ -149,7 +158,7 @@ def main() -> None:
                         output_stem = (
                             f"hyperbrain_{subject_label}_{args.method}_{band}_p{args.percentile:g}"
                         )
-                        output_dir = Path("data/network_results") / condition
+                        output_dir = args.output_dir / condition
                         if session is not None:
                             output_dir = output_dir / session_label
                         output_dir = output_dir / segment

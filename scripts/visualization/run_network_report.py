@@ -4,39 +4,50 @@
 全セグメント・全帯域を巡回する。
 
 例:
-    python scripts/run_network_report.py
-    python scripts/run_network_report.py --condition speaking \
+    python scripts/visualization/run_network_report.py
+    python scripts/visualization/run_network_report.py --condition speaking \
         --segments gattai_mae gattai_ato
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import re
 import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import networkx as nx
 import pandas as pd
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
-from configs.gattai_hyperscan_study import DESIGN, FREQ_BANDS, PATHS  # noqa: E402
 from hyperscan_eeg.network_reporting import (  # noqa: E402
     analyze_network_for_report,
     plot_network_metrics,
     plot_participant_network_comparison,
     segment_sort_key,
     subject_groups_from_pairs,
+    load_pair_matrices,
+)
+from hyperscan_eeg.network import (  # noqa: E402
+    build_hyperbrain_matrix, graph_from_adjacency, threshold_hyperbrain_matrix,
 )
 
 
 def parse_args() -> argparse.Namespace:
+    preliminary = argparse.ArgumentParser(add_help=False)
+    preliminary.add_argument("--config-module", default="configs.gattai_hyperscan_study")
+    known, _ = preliminary.parse_known_args()
+    config = importlib.import_module(known.config_module)
+    DESIGN, FREQ_BANDS, PATHS = config.DESIGN, config.FREQ_BANDS, config.PATHS
     parser = argparse.ArgumentParser(
         description="保存済みPLV CSVから状態・帯域別network figureを作成します。"
     )
+    parser.add_argument("--config-module", default=known.config_module, help="Importable experiment configuration module")
     parser.add_argument(
         "--condition",
         nargs="+",
@@ -76,6 +87,7 @@ def parse_args() -> argparse.Namespace:
         help="network metrics算出用のpercentile（既定: 90）",
     )
     parser.add_argument("--method", default="plv")
+    parser.add_argument("--results-dir", type=Path, default=PATHS.results_dir)
     parser.add_argument("--output-dir", type=Path, default=Path("data/network_reports"))
     parser.add_argument(
         "--strict",
@@ -102,6 +114,7 @@ def _pair_files(
 
 def main() -> None:
     args = parse_args()
+    DESIGN = importlib.import_module(args.config_module).DESIGN
     subject_groups = subject_groups_from_pairs(
         tuple(DESIGN.subjects), tuple(DESIGN.pairs)
     )
@@ -116,7 +129,7 @@ def main() -> None:
             for subject_b in subjects[index + 1 :]
         )
         for condition in args.condition:
-            condition_dir = PATHS.results_dir / condition
+            condition_dir = args.results_dir / condition
             if args.session is not None:
                 session_roots: list[tuple[int | None, Path]] = [
                     (session, condition_dir / f"session{session:02d}")
@@ -175,7 +188,7 @@ def main() -> None:
                         stem = (
                             f"{subject_label}_{segment}_{args.method}_{band}_p{args.percentile:g}"
                         )
-                        metrics, participant_graph, _ = analyze_network_for_report(
+                        metrics, participant_graph, plotted_adjacency = analyze_network_for_report(
                             subjects=subjects,
                             pair_files=pair_files,
                             output_dir=output_dir / segment,
@@ -188,6 +201,20 @@ def main() -> None:
                             percentile=args.percentile,
                             metrics_percentile=args.metrics_percentile,
                         )
+                        if args.percentile == args.metrics_percentile:
+                            metrics_adjacency = plotted_adjacency
+                        else:
+                            full_adjacency = build_hyperbrain_matrix(subjects, load_pair_matrices(pair_files))
+                            metrics_adjacency, _ = threshold_hyperbrain_matrix(
+                                full_adjacency, percentile=args.metrics_percentile, by_absolute_value=True
+                            )
+                        metrics_graph = graph_from_adjacency(metrics_adjacency)
+                        if metrics_graph.number_of_edges():
+                            communities = list(nx.community.greedy_modularity_communities(metrics_graph, weight="weight"))
+                            modularity = float(nx.community.modularity(metrics_graph, communities, weight="weight"))
+                        else:
+                            communities = [{n} for n in metrics_graph.nodes]
+                            modularity = 0.0
                         metrics_rows.append(
                             {
                                 "subjects": subject_label,
@@ -196,6 +223,8 @@ def main() -> None:
                                 "segment": segment,
                                 "band": band,
                                 **metrics.as_dict(),
+                                "weighted_modularity_greedy": modularity,
+                                "n_communities_greedy": len(communities),
                             }
                         )
                         participant_graphs_by_band[band][segment] = participant_graph

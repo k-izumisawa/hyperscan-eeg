@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import logging
+import argparse
+import importlib
 import sys
 from pathlib import Path
 
@@ -16,7 +18,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
-from configs.gattai_hyperscan_study import DESIGN, FREQ_BANDS, PATHS  # noqa: E402
 from hyperscan_eeg.logging_utils import setup_logging  # noqa: E402
 from hyperscan_eeg.pipeline import run_pair_connectivity  # noqa: E402
 
@@ -30,6 +31,11 @@ SAVE_FIGURES = True
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Calculate pairwise EEG connectivity.")
+    parser.add_argument("--config-module", default="configs.gattai_hyperscan_study", help="Importable experiment configuration module")
+    args = parser.parse_args()
+    config = importlib.import_module(args.config_module)
+    DESIGN, FREQ_BANDS, PATHS = config.DESIGN, config.FREQ_BANDS, config.PATHS
     setup_logging(log_file=Path("logs/analysis.log"))
 
     for condition in DESIGN.conditions:

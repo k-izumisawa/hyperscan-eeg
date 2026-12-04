@@ -1,0 +1,9 @@
+{
+  "colors": [
+    {"name": "RED", "rgb": [255, 0, 0], "marker": 1},
+    {"name": "BLUE", "rgb": [68, 114, 196], "marker": 2},
+    {"name": "GREEN", "rgb": [112, 173, 71], "marker": 3},
+    {"name": "YELLOW", "rgb": [255, 192, 0], "marker": 4},
+    {"name": "PURPLE", "rgb": [112, 48, 160], "marker": 5}
+  ]
+}

@@ -14,3 +14,22 @@ logs/
 *.egg-info/
 build/
 dist/
+
+# Local editor/agent settings and generated recruitment materials.
+.claude/
+/テスター募集ポスター*.png
+/協力ゲーム実験_参加者募集ポスター_*.pptx
+/実験説明_実験の流れ追加.pptx
+
+# Local exploratory validation; not part of the maintained analysis pipeline.
+scripts/audit_plv_matrix_spread.py
+scripts/audit_plv_surrogates.py
+scripts/audit_plv_window_lengths.py
+scripts/simulate_plv_phase_noise.py
+
+# Local tools retained for past experiments, outside the maintained pipeline.
+scripts/report_epoch_counts.py
+scripts/analyze_legacy_game_csv.py
+
+# Existing tracked tests remain tracked; keep local additional tests untracked.
+tests/test_*.py

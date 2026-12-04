@@ -1,18 +1,24 @@
 # hyperscan_eeg
 
-2者間脳波同期（ハイパースキャニング）実験の前処理・脳間同期指標算出パッケージ。
+3名同時計測を含むEEGハイパースキャニング実験の前処理、ペア間PLV、
+ネットワーク解析とゲーム行動の解析ツールです。
 
 `src/hyperscan_eeg/` は特定の実験デザインに依存しない汎用ライブラリ、
-`configs/` が個々の実験固有の値（被験者・ペア対応・条件・マーカーコード等）を
-注入する設定ファイル、という構成で分離している。**別の実験に転用する場合は
-`configs/` に新しい設定ファイルを追加するだけでよく、`src/hyperscan_eeg/` は
-変更不要。**
+`configs/` が被験者・ペア・条件・マーカーコード等を定義します。基本解析は
+設定モジュールを切り替えられますが、探索用スクリプトや計測・ゲーム指標の一部は
+予備実験の構造に依存しており、別の実験へ転用する前に設定・実装の確認が必要です。
+
+> データ間の同期は自動保証されません。BDF由来の脳間解析は対応する区間の先頭が
+> 同期していると仮定し、機器間の遅延・ドリフトを補正しません。XDFの読み込みと
+> BDFの前処理は別経路です。XDFのEEGから前処理・PLVまで一括実行する機能はありません。
+> 公開データ、記録済み電極の品質・マーカー、参照、計測時刻を各自で確認してください。
 
 ## セットアップ
 
 ```bash
-pip install -r requirements.txt
-pip install -e .
+python -m pip install -e .
+# 計測用LSL送信も行う場合
+python -m pip install -e ".[acquisition]"
 ```
 
 ## ディレクトリ構成
@@ -40,10 +46,16 @@ scripts/
   run_preprocessing.py  前処理実行スクリプト（configsを読み込んで実行）
   run_analysis.py       同期指標算出実行スクリプト（同上）
   run_network_analysis.py  保存済みconnectivity CSVのネットワーク解析
+  visualization/       保存済み結果の図表・レポート作成
 
 data/                 raw / digitizer / preprocessed / results / figures
 markerdata/           補正イベントCSV（例: sub07_session01_speaking.csv）
 ```
+
+必ずリポジトリルートから実行してください。参加者データと結果は含まれていません。
+基本機能と実験固有の探索機能の区別、必要な入力と出力は
+[スクリプト一覧](docs/SCRIPT_INVENTORY.md)、[前処理とQC](docs/epoch_qc_workflow.md)、
+[XDF計測とゲーム指標](docs/XDF_ACQUISITION_AND_GAME_METRICS.md)を参照してください。
 
 ## 補正イベントCSV
 
@@ -63,6 +75,9 @@ CSVが存在すれば `latency`（BDF開始からの秒）と `marker_value`（�
 最初の5または6から8秒後を状態解析全体の終端とする。5（自チーム必殺技）と
 6（相手必殺技）は状態を変更せず、マーカー時刻から8秒間（3秒のカウントダウン＋
 結果決定後5秒）を重複可能なevent窓として抽出する。
+元のFIFが開始マーカーで切り出し済みという前提で、分割時にマーカー1が
+見つからない場合はFIF先頭を開始と仮定する。別由来のFIFには安易に適用せず、
+マーカーと切り出し時刻を検証すること。
 
 ## 実行
 
@@ -75,6 +90,9 @@ python scripts/run_analysis.py
 `scripts/run_preprocessing.py` の `SAVE_MONTAGE_FIGURES = True`、またはCLIの
 `--save-montage-figures` を指定する。ICAの対話確認では全component topomapを
 開いたまま波形ウィンドウを表示し、波形ウィンドウを閉じるとtopomapも自動的に閉じる。
+不良電極の目視とICAは対話的であり、ICLabelによる分類だけではICA成分は自動除外されない。
+前処理先の同名FIFは上書きされ得るため、新規出力先を指定するかバックアップを取る。
+エポックQCは基本の `run_analysis.py` には自動適用されない。
 
 3名の全ペアについて保存済みconnectivity CSVから96ノードのhyperbrain
 ネットワークを構築し、上位10%の結合に対する二値グラフ指標を算出する場合:
@@ -108,10 +126,10 @@ Global/local efficiency、clustering、path lengthは閾値後の**二値トポ�
 3名をノードとしたparticipant-level network、network metrics比較図を一括生成する場合:
 
 ```bash
-python scripts/run_network_report.py --condition speaking --session 1
+python scripts/visualization/run_network_report.py --condition speaking --session 1
 ```
 
-引数なしの `python scripts/run_network_report.py` では、検出された全triad・
+引数なしの `python scripts/visualization/run_network_report.py` では、検出された全triad・
 全条件・全セグメント・全帯域についてレポートを作成する。
 
 `data/network_reports/<subject-group>/<condition>/sessionNN/` に図と集計CSVを保存する。channel-level図は
@@ -156,4 +174,30 @@ python scripts/review_preprocessed.py
    - 状態遷移型の課題は `state_event_plans` に `StateEventPlan` を設定する。
      `end_at_first_event_window=True` の場合、最初のevent markerから
      `event_window_seconds` 後を状態解析の終端とする。
-3. `scripts/*.py` のインポート元を新しい設定ファイルに変更する。
+3. 基本コマンドに `--config-module configs.my_other_study` を指定する。
+   このオプションは `run_preprocessing.py`、`run_analysis.py`、
+   `run_epoch_qc_analysis.py`、`run_network_analysis.py`、
+   `visualization/run_network_report.py` で利用できる。
+   その他のスクリプトは既定の実験設定や予備実験のIDを直接参照するものがあるため、
+   [スクリプト一覧](docs/SCRIPT_INVENTORY.md)と各ファイルを確認する。
+
+```bash
+python scripts/run_preprocessing.py --config-module configs.my_other_study
+python scripts/run_analysis.py --config-module configs.my_other_study
+python scripts/run_network_analysis.py --config-module configs.my_other_study
+python scripts/visualization/run_network_report.py --config-module configs.my_other_study
+```
+
+インポート可能な設定モジュールが必要。既定の `configs/` はリポジトリルートにあり、
+上記コマンドはリポジトリのチェックアウトから実行する想定。
+
+## テスト
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest -q
+```
+
+ユーザー指定によりローカルの追加テストはGit管理外であり、公開版に含まれるテストは
+追跡済みのものに限られる。合成データによるテストの成功は、実験機器の同期、
+電極品質や解析結果の妥当性の保証ではない。
